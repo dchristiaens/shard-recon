@@ -229,26 +229,47 @@ namespace MR
         auto get_idx = [&] (size_t x, size_t y, size_t z) { return z*nxy + y*nx + x; };
 
         Z.resize(nxyz, nxyz);
-        Z.reserve(Eigen::VectorXi::Constant(nxyz, 9));
+        Z.reserve(Eigen::VectorXi::Constant(nxyz, 17));
         for (size_t z = 0; z < nz; z++) {
           for (size_t y = 0; y < ny; y++) {
             for (size_t x = 0; x < nx; x++) {
               Z.coeffRef(get_idx(x, y, z), get_idx(x, y, z)) += D[0];
 
-              Z.coeffRef(get_idx(x, y, z), get_idx(x, y, (z) ? z-1 : 0)) += D[1];
-              Z.coeffRef(get_idx(x, y, z), get_idx(x, y, (z < nz-1) ? z+1 : nz-1)) += D[1];
+              if (z > 0) Z.coeffRef(get_idx(x, y, z), get_idx(x, y, z-1)) += D[1];
+              if (z < nz-1) Z.coeffRef(get_idx(x, y, z), get_idx(x, y, z+1)) += D[1];
 
-              Z.coeffRef(get_idx(x, y, z), get_idx(x, y, (z > 1) ? z-2 : 0)) += D[2];
-              Z.coeffRef(get_idx(x, y, z), get_idx(x, y, (z < nz-2) ? z+2 : nz-1)) += D[2];
+              if (z > 1) Z.coeffRef(get_idx(x, y, z), get_idx(x, y, z-2)) += D[2];
+              if (z < nz-2) Z.coeffRef(get_idx(x, y, z), get_idx(x, y, z+2)) += D[2];
 
-              Z.coeffRef(get_idx(x, y, z), get_idx(x, y, (z > 2) ? z-3 : 0)) += D[3];
-              Z.coeffRef(get_idx(x, y, z), get_idx(x, y, (z < nz-3) ? z+3 : nz-1)) += D[3];
+              if (z > 2) Z.coeffRef(get_idx(x, y, z), get_idx(x, y, z-3)) += D[3];
+              if (z < nz-3) Z.coeffRef(get_idx(x, y, z), get_idx(x, y, z+3)) += D[3];
 
-              Z.coeffRef(get_idx(x, y, z), get_idx(x, y, (z > 3) ? z-4 : 0)) += D[4];
-              Z.coeffRef(get_idx(x, y, z), get_idx(x, y, (z < nz-4) ? z+4 : nz-1)) += D[4];
+              if (z > 3) Z.coeffRef(get_idx(x, y, z), get_idx(x, y, z-4)) += D[4];
+              if (z < nz-4) Z.coeffRef(get_idx(x, y, z), get_idx(x, y, z+4)) += D[4];
             }
           }
         }
+        // TODO: hack to also regularise along x:
+        for (size_t z = 0; z < nz; z++) {
+          for (size_t y = 0; y < ny; y++) {
+            for (size_t x = 0; x < nx; x++) {
+              Z.coeffRef(get_idx(x, y, z), get_idx(x, y, z)) += D[0];
+
+              if (x > 0) Z.coeffRef(get_idx(x, y, z), get_idx(x-1, y, z)) += D[1];
+              if (x < nx-1) Z.coeffRef(get_idx(x, y, z), get_idx(x+1, y, z)) += D[1];
+
+              if (x > 1) Z.coeffRef(get_idx(x, y, z), get_idx(x-2, y, z)) += D[2];
+              if (x < nx-2) Z.coeffRef(get_idx(x, y, z), get_idx(x+2, y, z)) += D[2];
+
+              if (x > 2) Z.coeffRef(get_idx(x, y, z), get_idx(x-3, y, z)) += D[3];
+              if (x < nx-3) Z.coeffRef(get_idx(x, y, z), get_idx(x+3, y, z)) += D[3];
+
+              if (x > 3) Z.coeffRef(get_idx(x, y, z), get_idx(x-4, y, z)) += D[4];
+              if (x < nx-4) Z.coeffRef(get_idx(x, y, z), get_idx(x+4, y, z)) += D[4];
+            }
+          }
+        }
+        // end hack
         Z.makeCompressed();
       }
 
