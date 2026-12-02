@@ -65,6 +65,7 @@ def usage(cmdline): #pylint: disable=unused-variable
     # options
     options = cmdline.add_argument_group('Options for the dwimotioncorrect script')
     options.add_argument('-mask', help='Manually provide a mask image for motion correction')
+    options.add_argument('-template', help='Manually provide a template image for the target reconstruction')
     options.add_argument('-lmax', help='SH basis order per shell (default = maximum with at least 30% oversampling)')
     options.add_argument('-rlmax', help='Reduced basis order per component for registration (default = 4,2,0 or lower if needed)')
     options.add_argument('-reg', help='Regularization for dwirecon (overrides config; default = 0.005)')
@@ -111,8 +112,12 @@ def execute(): #pylint: disable=unused-variable
     # prepare working directory
     app.make_scratch_dir()
     run.command('mrconvert ' + path.from_user(app.ARGS.input, True) + ' ' + path.to_scratch('in.mif', True) + grad_import_option + pe_import_option)
+    if app.ARGS.template:
+        run.command('mrconvert ' + path.from_user(app.ARGS.template, True) + ' ' + path.to_scratch('template.mif', True))
     if app.ARGS.mask:
         run.command('mrconvert ' + path.from_user(app.ARGS.mask, True) + ' ' + path.to_scratch('mask.mif', True))
+        if app.ARGS.template:
+            run.command('mrgrid ' + path.to_scratch('mask.mif', True) + ' regrid -template ' + path.to_scratch('template.mif', True) + ' ' + path.to_scratch('mask_template.mif', True))
     if app.ARGS.fieldmap:
         run.command('mrconvert ' + path.from_user(app.ARGS.fieldmap, True) + ' ' + path.to_scratch('field.mif', True))
     app.goto_scratch_dir()
@@ -249,6 +254,8 @@ def execute(): #pylint: disable=unused-variable
         rcmd = 'dwirecon {} recon-{}.mif -spred spred.mif'.format(inputfn, k)
         rcmd += ' -maxiter {} -reg {} -zreg {}'.format(conf['rec-iter'], conf['rec-reg'], conf['rec-zreg'])
         rcmd += ssp_option + ' -rf ' + ' -rf '.join(rfs)
+        if app.ARGS.template:
+            rcmd += ' -template template.mif'
         if k>0 or app.ARGS.initmotion:
             rcmd += ' -motion motion.txt'
         if k>0:
@@ -275,14 +282,14 @@ def execute(): #pylint: disable=unused-variable
 
     def basisupdatestep(k, conf):
         lboption = ' -lbreg {}'.format(conf['lbreg']) if conf['lbreg']>0 else ''
-        run.command('msshsvd recon-' + str(k) + '.mif -mask mask.mif -lmax ' + ','.join([str(l) for l in sorted(lmax)[::-1]]) + lboption + ' ' + ' '.join(rfs) + ' -force')
+        run.command('msshsvd recon-' + str(k) + '.mif -mask mask' + ( '_template' if app.ARGS.template else '' ) + '.mif -lmax ' + ','.join([str(l) for l in sorted(lmax)[::-1]]) + lboption + ' ' + ' '.join(rfs) + ' -force')
 
 
     def rankreduxstep(k, conf):
         lboption = ' -lbreg {}'.format(conf['lbreg']) if conf['lbreg']>0 else ''
         fwhmoption = ' -fwhm {}'.format(round(vu*conf['reg-scale'], 2))
         run.command('mrfilter recon-' + str(k) + '.mif smooth -' + fwhmoption + ' | ' +
-                    'msshsvd - -mask mask.mif -lmax ' + ','.join([str(l) for l in rlmax]) +
+                    'msshsvd - -mask mask' + ( '_template' if app.ARGS.template else '' ) + '.mif -lmax ' + ','.join([str(l) for l in rlmax]) +
                     lboption + ' ' + ' '.join(redrfs) + ' -proj rankredux.mif -force')
 
 
@@ -290,7 +297,7 @@ def execute(): #pylint: disable=unused-variable
         if app.ARGS.fixedmotion:
             return;
         rcmd = 'dwislicealign {} rankredux.mif motion.txt -mask mask.mif -maxiter {}'.format(inputfn, conf['reg-iter'])
-        rcmd += ' -mb ' + (str(mb) if conf['svr'] else '0') + (' -init motion.txt' if ( k>0 or app.ARGS.initmotion ) else '')
+        rcmd += ' -mb ' + (str(mb) if conf['svr'] else '1') + (' -init motion.txt' if ( k>0 or app.ARGS.initmotion ) else '')
         rcmd += ssp_option + ' -force' + nthr
         run.command(rcmd)
         run.command('motionfilter motion.txt sliceweights.txt motion.txt -medfilt 5' + motfilt_option)
