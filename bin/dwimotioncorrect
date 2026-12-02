@@ -151,7 +151,7 @@ def execute(): #pylint: disable=unused-variable
         for l in range(0,10,2):
             if (l+3)*(l+4)/2 * oversampling_factor > N:
                 return l
- 
+
     lmax = [(b>10) * get_max_sh_degree(n) for b, n in zip(shells, shell_sizes)]
     if app.ARGS.lmax:
         lmax = [int(l) for l in app.ARGS.lmax.split(',')]
@@ -205,7 +205,7 @@ def execute(): #pylint: disable=unused-variable
     nthr = ''
     if app.ARGS.nthreads:
         nthr = ' -nthreads ' + str(app.ARGS.nthreads)
-        
+
     # Set multiband factor
     mb = 1
     if app.ARGS.mb:
@@ -249,8 +249,10 @@ def execute(): #pylint: disable=unused-variable
         rcmd = 'dwirecon {} recon-{}.mif -spred spred.mif'.format(inputfn, k)
         rcmd += ' -maxiter {} -reg {} -zreg {}'.format(conf['rec-iter'], conf['rec-reg'], conf['rec-zreg'])
         rcmd += ssp_option + ' -rf ' + ' -rf '.join(rfs)
+        if k>0 or app.ARGS.initmotion:
+            rcmd += ' -motion motion.txt'
         if k>0:
-            rcmd += ' -motion motion.txt -weights sliceweights.txt -init recon-{}.mif'.format(k-1)
+            rcmd += ' -weights sliceweights.txt -init recon-{}.mif'.format(k-1)
         elif app.ARGS.priorweights:
             rcmd += ' -weights priorweights.txt'
         if app.ARGS.voxelweights:
@@ -262,7 +264,7 @@ def execute(): #pylint: disable=unused-variable
     def sliceweightstep(k):
         if app.ARGS.fixedweights:
             return;
-        mask_opt = ' -mask mask.mif' + (' -motion motion.txt' if k>0 else '')
+        mask_opt = ' -mask mask.mif' + (' -motion motion.txt' if ( k>0 or app.ARGS.initmotion ) else '')
         run.command('dwisliceoutliergmm ' + inputfn + ' spred.mif -mb ' + str(mb) + mask_opt + ' sliceweights.txt -force')
         if app.ARGS.priorweights:
             import numpy as np
@@ -288,7 +290,7 @@ def execute(): #pylint: disable=unused-variable
         if app.ARGS.fixedmotion:
             return;
         rcmd = 'dwislicealign {} rankredux.mif motion.txt -mask mask.mif -maxiter {}'.format(inputfn, conf['reg-iter'])
-        rcmd += ' -mb ' + (str(mb) if conf['svr'] else '0') + (' -init motion.txt' if k>0 else '')
+        rcmd += ' -mb ' + (str(mb) if conf['svr'] else '0') + (' -init motion.txt' if ( k>0 or app.ARGS.initmotion ) else '')
         rcmd += ssp_option + ' -force' + nthr
         run.command(rcmd)
         run.command('motionfilter motion.txt sliceweights.txt motion.txt -medfilt 5' + motfilt_option)
@@ -297,7 +299,7 @@ def execute(): #pylint: disable=unused-variable
     def fieldalignstep(k):
         global inputfn, voxweightsfn
         if app.ARGS.fieldmap:
-            cmdopt = ' -motion motion.txt -fidx ' + ('0' if not app.ARGS.fieldidx else app.ARGS.fieldidx) + ' -force' if k > 0 else ''
+            cmdopt = ' -motion motion.txt -fidx ' + ('0' if not app.ARGS.fieldidx else app.ARGS.fieldidx) + ( ' -force' if k > 0 else '' )
             run.command('mrfieldunwarp in.mif field.mif unwarped.mif' + cmdopt)
             if app.ARGS.voxelweights:
                 run.command('mrfieldunwarp -nomodulation voxelweights.mif field.mif voxelweights-unwarped.mif' + cmdopt)
